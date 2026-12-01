@@ -1,7 +1,7 @@
-import app from "./src/app.js";
+import { server } from "./src/app.js";
 
 const PORT = process.env.PORT_NAME || 3000
 
-app.listen(PORT, () => {
+server.listen(PORT, () => {
     console.log(`Sandbox Router Server is running on ${PORT}`)
 })
