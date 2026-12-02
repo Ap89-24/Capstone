@@ -37,7 +37,8 @@ export const readFiles = tool(
         const writer = config.writer;
         writer(`Reading files: ${files.join(", ")}\n`);
 
-        const response = await axios.get(`http://sandbox-service-${config.context.projectId}:3000/read-files?files=` + files.join(","));
+        const encodedFiles = encodeURIComponent(files.join(","));
+        const response = await axios.get(`http://sandbox-service-${config.context.projectId}:3000/read-files?files=${encodedFiles}`);
 
         writer(`Files read: ${JSON.stringify(response.data)}\n`);
         return JSON.stringify(response.data);
@@ -46,7 +47,7 @@ export const readFiles = tool(
         name: "read_files",
         description: "Read the contents of specified files. This is useful for understanding the content of files that are relevant to the task at hand.",
         schema: z.object({
-            files: z.array(z.string()).describe("The list of files absolute paths to read. These should be files that were listed using the list_files tool or created later")
+            files: z.array(z.string()).describe("The list of file paths relative to the workspace root (e.g. 'src/App.jsx'). These should be files that were listed using the list_files tool or created later")
         })
     }
 );
@@ -61,7 +62,7 @@ export const writeFiles = tool(
         const writer = config.writer;
         writer(`Writing files: ${JSON.stringify(files)}\n`);
 
-        const response = await axios.patch(`http://sandbox-service-${config.context.projectId}:3000/create-files`, {
+        const response = await axios.patch(`http://sandbox-service-${config.context.projectId}:3000/update-files`, {
             updates: files
         });
 
@@ -73,7 +74,7 @@ export const writeFiles = tool(
         description: "Update the contents of specified files. This is useful for making changes to files based on the requirements of the task at hand. This tool can also use to create new files by providing a new file name in the file field and the content to be added in the content field.",
         schema: z.object({
             files: z.array(z.object({
-                file: z.string().describe("The absolute path of the file to update"),
+                file: z.string().describe("The path of the file to update, relative to the workspace root (e.g. 'src/App.jsx')"),
                 content: z.string().describe("The new content for the file, the content should support json format.")
             })).describe("The list of files to update and their new contents")
         })

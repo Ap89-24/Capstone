@@ -21,4 +21,6 @@ EXPOSE 3000
 
 RUN mkdir /workspace
 
-CMD [ "npm", "start" ]
+ENTRYPOINT ["/usr/bin/tini", "--"]
+
+CMD [ "node", "server.js" ]

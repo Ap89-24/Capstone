@@ -32,11 +32,11 @@ spec:
             cpu: 500m
             memory: 256Mi
         env:
-          - name: MISTRAL_API_KEY
+          - name: GOOGLE_API_KEY
             valueFrom:
               secretKeyRef:
-                name: ai-secret
-                key: MISTRAL_API_KEY
+                name: ai-secrets
+                key: GOOGLE_API_KEY
         livenessProbe:
           httpGet:
             path: /api/status/healthz

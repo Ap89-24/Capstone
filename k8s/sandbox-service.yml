@@ -8,9 +8,6 @@ spec:
     app: sandbox
   type: ClusterIP
   sessionAffinity: None
-  sessionAffinityConfig:
-    clientIP:
-      timeoutSeconds: 10800
   ports:
   - name: sandbox-service-port
     protocol: TCP

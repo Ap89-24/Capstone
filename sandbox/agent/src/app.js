@@ -8,7 +8,34 @@ import pty from "node-pty";
 import os from "os";
 
 
-const WORKING_DIR = "/workspace";
+const WORKING_DIR = process.env.WORKING_DIR || "/workspace";
+
+/**
+ * Resolves a user/agent-supplied path inside WORKING_DIR and rejects traversal outside it.
+ */
+const resolveWorkspacePath = (filePath) => {
+    if (typeof filePath !== "string" || !filePath.trim()) {
+        throw new Error("Invalid file path");
+    }
+
+    let relative = filePath.trim();
+    if (relative.startsWith("/workspace/")) {
+        relative = relative.slice("/workspace/".length);
+    } else if (relative === "/workspace") {
+        relative = ".";
+    } else if (relative.startsWith("/app/")) {
+        relative = relative.slice("/app/".length);
+    } else if (path.isAbsolute(relative)) {
+        throw new Error(`Access denied: path "${filePath}" is outside workspace`);
+    }
+
+    const root = path.resolve(WORKING_DIR);
+    const resolved = path.resolve(root, relative);
+    if (resolved !== root && !resolved.startsWith(root + path.sep)) {
+        throw new Error(`Access denied: path "${filePath}" is outside workspace`);
+    }
+    return resolved;
+};
 
 const app = express();
 const httpServer = http.createServer(app);
@@ -37,24 +64,39 @@ app.get("/", (req, res) => {
 
 /**
  * @description -> Initializes a cross-platform interactive terminal using PTY, automatically selecting PowerShell or Bash based on the OS. Configures the terminal environment, streams real-time output through Socket.IO, and monitors process termination.
- *  */  
+ *  */
 const shell = os.platform() === 'win32' ? 'powershell.exe' : 'bash';
+let ptyProcess = null;
 
-const ptyProcess = pty.spawn(shell, [], {
-  name: 'xterm-color',
-  cols: 80,
-  rows: 30,
-  cwd: "/workspace",
-  env: process.env
-});
+const getPtyCwd = () => (fs.existsSync(WORKING_DIR) ? WORKING_DIR : process.cwd());
 
-ptyProcess.onData((data) => {
-    io.emit('terminal-output', data);
-});
+const ensurePty = () => {
+    if (ptyProcess) {
+        return ptyProcess;
+    }
 
-ptyProcess.onExit(({ exitCode, signal }) => {
-    console.log(`PTY process exited with code ${exitCode} and signal ${signal}`);
-});
+    const proc = pty.spawn(shell, [], {
+        name: 'xterm-color',
+        cols: 80,
+        rows: 30,
+        cwd: getPtyCwd(),
+        env: process.env
+    });
+
+    proc.onData((data) => {
+        io.emit('terminal-output', data);
+    });
+
+    proc.onExit(({ exitCode, signal }) => {
+        console.log(`PTY process exited with code ${exitCode} and signal ${signal}`);
+        if (ptyProcess === proc) {
+            ptyProcess = null;
+        }
+    });
+
+    ptyProcess = proc;
+    return ptyProcess;
+};
 
 /**
  * @description -> Initialize socket.io connection and handle client connections and disconnections 
@@ -62,14 +104,28 @@ ptyProcess.onExit(({ exitCode, signal }) => {
 io.on("connection", (socket) => {
     console.log("Client connected: ", socket.id);
 
+    try {
+        ensurePty();
+    } catch (error) {
+        console.error("Failed to initialize PTY:", error);
+        socket.emit("terminal-output", `\r\nTerminal unavailable: ${error.message}\r\n`);
+    }
+
     socket.on("terminal-input", (data) => {
-        ptyProcess.write(data);
-    })
+        try {
+            if (typeof data === "string") {
+                ensurePty().write(data);
+            }
+        } catch (error) {
+            console.error("PTY write error:", error);
+            socket.emit("terminal-output", `\r\nTerminal error: ${error.message}\r\n`);
+        }
+    });
 
     socket.on("disconnect", () => {
         console.log("Client disconnected: ", socket.id);
     });
-})
+});
 
 /**
   @route -> GET/list-files
@@ -123,26 +179,33 @@ app.get("/list-files", async (req, res) => {
 app.get("/read-files", async (req, res) => {
     const files = req.query.files;
 
-    if (!files) {
+    if (!files || typeof files !== "string") {
         return res.status(400).json({
             message: "No files specified in query parameter",
             status: "error"
         });
     }
 
-    const fileList = files.split(",")
+    const fileList = files.split(",").map((f) => f.trim()).filter(Boolean);
+    if (fileList.length === 0) {
+        return res.status(400).json({
+            message: "No files specified in query parameter",
+            status: "error"
+        });
+    }
 
     const results = await Promise.all(fileList.map(async (file) => {
-        const filePath = path.join(WORKING_DIR, file);
         try {
+            const filePath = resolveWorkspacePath(file);
+            const relativeKey = path.relative(WORKING_DIR, filePath);
             const content = await fs.promises.readFile(filePath, "utf-8");
             return {
-                [filePath.replace(WORKING_DIR, "")]: content,
-            }
+                [relativeKey]: content,
+            };
         } catch (error) {
             return {
-                [filePath.replace(WORKING_DIR, "")]: `Error reading files: ${error.message}`,
-            }
+                [file]: `Error reading files: ${error.message}`,
+            };
         }
     }));
 
@@ -152,36 +215,44 @@ app.get("/read-files", async (req, res) => {
     });
 });
 
-/**
-  @route -> PATCH/update-files
-  @description -> Reads the contents of one or more files from the configured working directory. The API accepts a comma-separated list of relative file paths through the files query parameter and returns the contents of each file. If a file cannot be read, the corresponding result includes an error message.
-  @endpoint -> /update-files
-*/
-app.patch("/update-files", async (req, res) => {
-    const updates = req.body.updates;
-
-    if (!updates || !Array.isArray(updates)) {
-        return res.status(400).json({
-            message: "Invalid request body. Expected a json object with an update property containing an array of file updates",
-            status: "error"
-        });
-    };
-
-    const results = await Promise.all(updates.map(async (update) => {
-        const { file, content } = update;
-        const filePath = path.join(WORKING_DIR, file);
+const writeWorkspaceFiles = async (entries, successMessage, errorPrefix) => {
+    return Promise.all(entries.map(async (entry) => {
+        const file = entry?.file;
+        const content = entry?.content;
         try {
+            if (typeof content !== "string") {
+                throw new Error("File content must be a string");
+            }
+            const filePath = resolveWorkspacePath(file);
             await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
             await fs.promises.writeFile(filePath, content, "utf-8");
             return {
-                [filePath]: "File update successfully"
-            }
+                [filePath]: successMessage
+            };
         } catch (error) {
             return {
-                [filePath]: `Error updating files ${error.message}`,
-            }
-        };
+                [file ?? "unknown"]: `${errorPrefix}: ${error.message}`,
+            };
+        }
     }));
+};
+
+/**
+  @route -> PATCH/update-files
+  @description -> Updates the contents of one or more files inside the configured working directory. Accepts a JSON body with an `updates` array of `{ file, content }` objects.
+  @endpoint -> /update-files
+*/
+app.patch("/update-files", async (req, res) => {
+    const updates = req.body?.updates;
+
+    if (!updates || !Array.isArray(updates)) {
+        return res.status(400).json({
+            message: "Invalid request body. Expected a json object with an updates property containing an array of file updates",
+            status: "error"
+        });
+    }
+
+    const results = await writeWorkspaceFiles(updates, "File updated successfully", "Error updating file");
 
     return res.status(200).json({
         message: "File update results",
@@ -191,34 +262,20 @@ app.patch("/update-files", async (req, res) => {
 
 /**
   @route -> POST/create-files
-  @description ->  Creates new files within the configured working directory or writes content to files at the specified paths. The API accepts an array of file objects containing relative file paths and their contents. If a specified file already exists, its contents are overwritten.
+  @description -> Creates new files within the configured working directory or writes content to files at the specified paths. The API accepts an array of file objects containing relative file paths and their contents. If a specified file already exists, its contents are overwritten.
   @endpoint -> /create-files
 */
 app.post("/create-files", async (req, res) => {
-    const files = req.body.files;
+    const files = req.body?.files;
 
     if (!files || !Array.isArray(files)) {
         return res.status(400).json({
-            message: "Invalid request body. Expected a json object with an update property containing an array of file updates",
+            message: "Invalid request body. Expected a json object with a files property containing an array of file objects",
             status: "error"
         });
-    };
+    }
 
-    const results = await Promise.all(files.map(async (fileObj) => {
-        const { file, content } = fileObj;
-        const filePath = path.join(WORKING_DIR, file);
-        try {
-            await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
-            await fs.promises.writeFile(filePath, content, "utf-8");
-            return {
-                [filePath]: "File created successfully"
-            }
-        } catch (error) {
-            return {
-                [filePath]: `Error creating files ${error.message}`,
-            }
-        };
-    }));
+    const results = await writeWorkspaceFiles(files, "File created successfully", "Error creating file");
 
     return res.status(200).json({
         message: "File create results",

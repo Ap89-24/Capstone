@@ -20,7 +20,7 @@ export const createPod = async (sandboxId) => {
             initContainers: [
                 {
                     name: 'init-container',
-                    image: "template:v2",
+                    image: "template",
                     imagePullPolicy: "IfNotPresent",
                     command: [ 'sh', '-c', 'cp -r /workspace/. /seed/' ],
                     volumeMounts: [

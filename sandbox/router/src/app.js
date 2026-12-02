@@ -15,6 +15,7 @@ app.get("/api/status/readyz", (req, res) => {
     res.status(200).json({ status: "ready" });
 });
 
+<<<<<<< HEAD
 // Cache proxies
 const proxies = new Map();
 const agentProxies = new Map();
@@ -90,10 +91,68 @@ const getAgentProxy = (sandboxId) => {
     }
 
     return agentProxies.get(sandboxId);
+=======
+const proxies = new Map();
+const agentProxies = new Map();
+
+const getOrCreateProxy = (cache, sandboxId, target) => {
+    if (!cache.has(sandboxId)) {
+        cache.set(sandboxId, createProxyMiddleware({
+            target,
+            changeOrigin: true,
+            ws: true,
+            on: {
+                error: (err, req, res) => {
+                    console.error("Proxy error:", err);
+
+                    if (res && typeof res.status === "function" && !res.headersSent) {
+                        res.status(502).json({
+                            error: "Sandbox unavailable"
+                        });
+                    } else if (res && typeof res.destroy === "function") {
+                        res.destroy();
+                    }
+                }
+            }
+        }));
+    }
+
+    return cache.get(sandboxId);
+};
+
+const resolveProxyForHost = (rawHost) => {
+    if (!rawHost || typeof rawHost !== "string") {
+        return null;
+    }
+
+    const hostname = rawHost.split(":")[0].toLowerCase();
+    const [sandboxId, routeType] = hostname.split(".");
+    if (!sandboxId || !routeType) {
+        return null;
+    }
+
+    if (routeType === "agent") {
+        return getOrCreateProxy(agentProxies, sandboxId, `http://sandbox-service-${sandboxId}:3000`);
+    }
+    if (routeType === "preview") {
+        return getOrCreateProxy(proxies, sandboxId, `http://sandbox-service-${sandboxId}`);
+    }
+    return null;
+};
+
+export const handleUpgrade = (req, socket, head) => {
+    const proxy = resolveProxyForHost(req.headers.host);
+    if (!proxy) {
+        socket.destroy();
+        return;
+    }
+    proxy.upgrade(req, socket, head);
+>>>>>>> dd6b15e (fix: resolve SSE streaming, agent tool routing, proxy upgrades, and k8s config issues)
 };
 
 // HTTP routing
 app.use((req, res, next) => {
+<<<<<<< HEAD
 
     const resolved = resolveHostname(req.headers.host);
 
@@ -143,5 +202,13 @@ server.on("upgrade", (req, socket, head) => {
 });
 
 export { app, server };
+=======
+    const proxy = resolveProxyForHost(req.headers.host);
+    if (!proxy) {
+        return res.status(404).json({ error: "Unknown sandbox host" });
+    }
+    return proxy(req, res, next);
+});
+>>>>>>> dd6b15e (fix: resolve SSE streaming, agent tool routing, proxy upgrades, and k8s config issues)
 
 export default app;

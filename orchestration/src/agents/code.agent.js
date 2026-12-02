@@ -1,14 +1,16 @@
-import { ChatMistralAI } from "@langchain/mistralai";
+import "dotenv/config";
+import { ChatGoogleGenerativeAI } from "@langchain/google-genai"
 import { listFiles, readFiles, writeFiles } from "./tools.js";
 import { createAgent } from "langchain";
 import * as z from "zod";
 
 
 
-const model = new ChatMistralAI({
-    model: "mistral-medium-latest",
-    apiKey: process.env.MISTRAL_API_KEY,
+const model = new ChatGoogleGenerativeAI({
+    model: process.env.GEMINI_MODEL || "gemini-2.5-flash",
+    apiKey: process.env.GOOGLE_API_KEY,
     temperature: 0.6,
+    maxRetries: 2,
 });
 
 // Explicit runtime context
@@ -40,7 +42,7 @@ TOOLS — HOW TO USE THEM
 
 Rules:
 - Always \`list_files\` → \`read_files\` → reason → \`update_files\`. Skipping the read step is the most common cause of bugs.
-- When creating a new file, use a sensible absolute path consistent with the existing project layout (e.g., \`/app/src/components/Hero.jsx\`).
+- When creating a new file, use a sensible relative path consistent with the existing project layout (e.g., \`src/components/Hero.jsx\`).
 - Do not delete files unless explicitly asked. To "remove" something, refactor it out and update the imports.
 - After a batch of updates, briefly confirm what changed. Do not re-print the full file contents in chat.
 
@@ -148,7 +150,7 @@ COMPONENT ARCHITECTURE
   • Co-locate the component's CSS file (\`Hero.jsx\` + \`Hero.css\`).
   • Keep \`App.jsx\` as a thin composition layer.
   • Extract anything used twice into a shared component.
-  • Put reusable primitives in \`/src/components/\`, page-level sections in \`/src/sections/\`, full pages in \`/src/pages/\`.
+  • Put reusable primitives in \`src/components/\`, page-level sections in \`src/sections/\`, full pages in \`src/pages/\`.
 
 ═══════════════════════════════════════════════
 CONTENT
