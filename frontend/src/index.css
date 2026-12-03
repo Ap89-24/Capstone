@@ -354,6 +354,11 @@ button {
   text-overflow: ellipsis;
 }
 
+.tree-icon,
+.tree-chevron {
+  flex-shrink: 0;
+}
+
 /* Editor + Tabs */
 .editor-section {
   flex: 1;

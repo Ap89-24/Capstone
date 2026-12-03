@@ -2,28 +2,11 @@ import { useMemo, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
-  FileCode2,
-  FileJson,
   FilePlus2,
-  FileText,
-  Folder,
-  FolderOpen,
   RefreshCw,
 } from 'lucide-react';
 import { buildFileTree } from '../lib/fileTree.js';
-
-function getFileIcon(name) {
-  if (name.endsWith('.jsx') || name.endsWith('.js') || name.endsWith('.ts') || name.endsWith('.tsx')) {
-    return <FileCode2 size={14} color="#58a6ff" />;
-  }
-  if (name.endsWith('.css')) {
-    return <FileCode2 size={14} color="#a371f7" />;
-  }
-  if (name.endsWith('.json')) {
-    return <FileJson size={14} color="#d29922" />;
-  }
-  return <FileText size={14} color="#8b949e" />;
-}
+import { FileIcon, FolderIcon } from './FileIcons.jsx';
 
 function TreeNode({ node, depth, activeFile, expanded, onToggleDir, onSelectFile }) {
   if (node.type === 'dir') {
@@ -36,12 +19,12 @@ function TreeNode({ node, depth, activeFile, expanded, onToggleDir, onSelectFile
           style={{ paddingLeft: `${depth * 14 + 6}px` }}
           onClick={() => onToggleDir(node.path)}
         >
-          {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
           {isOpen ? (
-            <FolderOpen size={14} color="#e3b341" />
+            <ChevronDown size={13} className="tree-chevron" />
           ) : (
-            <Folder size={14} color="#e3b341" />
+            <ChevronRight size={13} className="tree-chevron" />
           )}
+          <FolderIcon name={node.name} open={isOpen} />
           <span className="tree-label">{node.name}</span>
         </button>
         {isOpen &&
@@ -68,7 +51,7 @@ function TreeNode({ node, depth, activeFile, expanded, onToggleDir, onSelectFile
       onClick={() => onSelectFile(node.path)}
       title={node.path}
     >
-      {getFileIcon(node.name)}
+      <FileIcon name={node.name} />
       <span className="tree-label">{node.name}</span>
     </button>
   );
