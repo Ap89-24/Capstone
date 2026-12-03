@@ -6,6 +6,7 @@ import { html } from '@codemirror/lang-html';
 import { json } from '@codemirror/lang-json';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { Code2, Save, X } from 'lucide-react';
+import { FileIcon } from './FileIcons.jsx';
 
 function getLanguageExtension(filePath) {
   if (!filePath) return [];
@@ -71,6 +72,7 @@ export function CodeEditor({
                 }}
                 title={filePath}
               >
+                <FileIcon name={fileName} />
                 <span>{fileName}</span>
                 {dirty && <span className="dirty-dot" title="Unsaved changes" />}
                 <span
