@@ -1,0 +1,317 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Columns2, Eye, Sparkles } from 'lucide-react';
+import {
+  createSandboxFiles,
+  getPreviewUrl,
+  listSandboxFiles,
+  readSandboxFiles,
+  startSandbox,
+  updateSandboxFiles,
+  waitForSandboxReady,
+} from './lib/api.js';
+import { TopBar } from './components/TopBar.jsx';
+import { FileExplorer } from './components/FileExplorer.jsx';
+import { CodeEditor } from './components/CodeEditor.jsx';
+import { TerminalPanel } from './components/TerminalPanel.jsx';
+import { PreviewPane } from './components/PreviewPane.jsx';
+import { AiChatPanel } from './components/AiChatPanel.jsx';
+
+const STORAGE_KEY = 'frontendforge_sandbox_id';
+
+export default function App() {
+  const [sandboxId, setSandboxId] = useState(() => {
+    const fromQuery = new URLSearchParams(window.location.search).get('sandboxId');
+    return fromQuery || localStorage.getItem(STORAGE_KEY) || '';
+  });
+  const [sandboxStatus, setSandboxStatus] = useState('idle');
+  const [isCreating, setIsCreating] = useState(false);
+
+  const [files, setFiles] = useState([]);
+  const [loadingFiles, setLoadingFiles] = useState(false);
+  const [openTabs, setOpenTabs] = useState([]);
+  const [activeFile, setActiveFile] = useState('');
+  const [fileContents, setFileContents] = useState({});
+  const [dirtyFiles, setDirtyFiles] = useState({});
+  const [savingFile, setSavingFile] = useState(false);
+
+  const [panels, setPanels] = useState({ explorer: true, terminal: true, right: true });
+  const [rightMode, setRightMode] = useState('split');
+  const [previewReloadKey, setPreviewReloadKey] = useState(0);
+  const [toast, setToast] = useState('');
+
+  const dirtyRef = useRef(dirtyFiles);
+  dirtyRef.current = dirtyFiles;
+  const openTabsRef = useRef(openTabs);
+  openTabsRef.current = openTabs;
+
+  const showToast = useCallback((msg) => {
+    setToast(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(''), 3200);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const refreshWorkspace = useCallback(
+    async (targetId = sandboxId) => {
+      if (!targetId) return;
+      setLoadingFiles(true);
+      try {
+        const listed = await listSandboxFiles(targetId);
+        const normalizedList = listed.map((p) => String(p).replace(/\\/g, '/'));
+        setFiles(normalizedList);
+
+        const tabsToReload = openTabsRef.current.filter((f) => !dirtyRef.current[f]);
+        if (tabsToReload.length > 0) {
+          const fresh = await readSandboxFiles(targetId, tabsToReload);
+          setFileContents((prev) => ({ ...prev, ...fresh }));
+        }
+        setPreviewReloadKey((k) => k + 1);
+      } catch (err) {
+        showToast(err.message);
+      } finally {
+        setLoadingFiles(false);
+      }
+    },
+    [sandboxId, showToast]
+  );
+
+  const handleSelectFile = useCallback(
+    async (filePath) => {
+      const normalized = filePath.replace(/\\/g, '/');
+      setOpenTabs((prev) => (prev.includes(normalized) ? prev : [...prev, normalized]));
+      setActiveFile(normalized);
+
+      if (fileContents[normalized] === undefined && sandboxId) {
+        try {
+          const result = await readSandboxFiles(sandboxId, [normalized]);
+          setFileContents((prev) => ({ ...prev, ...result }));
+        } catch (err) {
+          showToast(`Failed to open ${normalized}: ${err.message}`);
+        }
+      }
+    },
+    [fileContents, sandboxId, showToast]
+  );
+
+  useEffect(() => {
+    if (!sandboxId) {
+      setSandboxStatus('idle');
+      return;
+    }
+
+    localStorage.setItem(STORAGE_KEY, sandboxId);
+    const controller = new AbortController();
+    setSandboxStatus('booting');
+    setFiles([]);
+    setOpenTabs([]);
+    setActiveFile('');
+    setFileContents({});
+    setDirtyFiles({});
+
+    waitForSandboxReady(sandboxId, { signal: controller.signal })
+      .then(async (listed) => {
+        if (controller.signal.aborted) return;
+        const normalized = listed.map((p) => String(p).replace(/\\/g, '/'));
+        setFiles(normalized);
+        setSandboxStatus('ready');
+
+        const defaultFile = normalized.includes('src/App.jsx')
+          ? 'src/App.jsx'
+          : normalized[0];
+        if (defaultFile) {
+          const contents = await readSandboxFiles(sandboxId, [defaultFile]);
+          if (!controller.signal.aborted) {
+            setOpenTabs([defaultFile]);
+            setActiveFile(defaultFile);
+            setFileContents(contents);
+          }
+        }
+      })
+      .catch((err) => {
+        if (err.name !== 'AbortError') {
+          setSandboxStatus('error');
+          showToast(err.message);
+        }
+      });
+
+    return () => controller.abort();
+  }, [sandboxId, showToast]);
+
+  const handleStartSandbox = async () => {
+    setIsCreating(true);
+    try {
+      const data = await startSandbox();
+      setSandboxId(data.sandboxId);
+      showToast(`Sandbox ${data.sandboxId.slice(0, 8)} created`);
+      return data.sandboxId;
+    } catch (err) {
+      showToast(err.message);
+      return '';
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
+  const handleAttachSandbox = (id) => {
+    setSandboxId(id);
+  };
+
+  const handleCloseTab = (filePath) => {
+    setOpenTabs((prev) => {
+      const next = prev.filter((f) => f !== filePath);
+      if (activeFile === filePath) {
+        setActiveFile(next[next.length - 1] || '');
+      }
+      return next;
+    });
+  };
+
+  const handleChangeContent = (filePath, nextValue) => {
+    setFileContents((prev) => ({ ...prev, [filePath]: nextValue }));
+    setDirtyFiles((prev) => ({ ...prev, [filePath]: true }));
+  };
+
+  const handleSaveFile = useCallback(
+    async (filePath) => {
+      if (!sandboxId || !filePath) return;
+      setSavingFile(true);
+      try {
+        await updateSandboxFiles(sandboxId, [
+          { file: filePath, content: fileContents[filePath] ?? '' },
+        ]);
+        setDirtyFiles((prev) => ({ ...prev, [filePath]: false }));
+        setPreviewReloadKey((k) => k + 1);
+        showToast(`Saved ${filePath}`);
+      } catch (err) {
+        showToast(`Save failed: ${err.message}`);
+      } finally {
+        setSavingFile(false);
+      }
+    },
+    [fileContents, sandboxId, showToast]
+  );
+
+  const handleCreateFile = async (filePath) => {
+    if (!sandboxId) return;
+    try {
+      await createSandboxFiles(sandboxId, [{ file: filePath, content: '' }]);
+      const listed = await listSandboxFiles(sandboxId);
+      setFiles(listed.map((p) => String(p).replace(/\\/g, '/')));
+      setFileContents((prev) => ({ ...prev, [filePath]: '' }));
+      setOpenTabs((prev) => (prev.includes(filePath) ? prev : [...prev, filePath]));
+      setActiveFile(filePath);
+      showToast(`Created ${filePath}`);
+    } catch (err) {
+      showToast(`Create failed: ${err.message}`);
+    }
+  };
+
+  const handleTogglePanel = (key) => {
+    setPanels((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const sandboxReady = sandboxStatus === 'ready';
+  const previewUrl = getPreviewUrl(sandboxId);
+
+  return (
+    <div className="ide-shell">
+      <TopBar
+        sandboxId={sandboxId}
+        sandboxStatus={sandboxStatus}
+        isCreating={isCreating}
+        onStartSandbox={handleStartSandbox}
+        onAttachSandbox={handleAttachSandbox}
+        panels={panels}
+        onTogglePanel={handleTogglePanel}
+      />
+
+      <main className="ide-workspace">
+        {panels.explorer && (
+          <FileExplorer
+            files={files}
+            activeFile={activeFile}
+            loading={loadingFiles}
+            disabled={!sandboxReady}
+            onSelectFile={handleSelectFile}
+            onRefresh={() => refreshWorkspace(sandboxId)}
+            onCreateFile={handleCreateFile}
+          />
+        )}
+
+        <div className="center-column">
+          <CodeEditor
+            openTabs={openTabs}
+            activeFile={activeFile}
+            fileContents={fileContents}
+            dirtyFiles={dirtyFiles}
+            saving={savingFile}
+            onSelectTab={setActiveFile}
+            onCloseTab={handleCloseTab}
+            onChangeContent={handleChangeContent}
+            onSaveFile={handleSaveFile}
+          />
+
+          {panels.terminal && (
+            <TerminalPanel sandboxId={sandboxId} sandboxReady={sandboxReady} />
+          )}
+        </div>
+
+        {panels.right && (
+          <section className="right-column">
+            <div className="right-tabs">
+              <div className="segmented">
+                <button
+                  type="button"
+                  className={rightMode === 'split' ? 'active' : ''}
+                  onClick={() => setRightMode('split')}
+                >
+                  <Columns2 size={12} />
+                  <span>Split</span>
+                </button>
+                <button
+                  type="button"
+                  className={rightMode === 'preview' ? 'active' : ''}
+                  onClick={() => setRightMode('preview')}
+                >
+                  <Eye size={12} />
+                  <span>Preview</span>
+                </button>
+                <button
+                  type="button"
+                  className={rightMode === 'ai' ? 'active' : ''}
+                  onClick={() => setRightMode('ai')}
+                >
+                  <Sparkles size={12} />
+                  <span>AI Agent</span>
+                </button>
+              </div>
+            </div>
+
+            <div className={`right-body ${rightMode === 'split' ? 'split' : ''}`}>
+              {(rightMode === 'split' || rightMode === 'preview') && (
+                <PreviewPane
+                  previewUrl={previewUrl}
+                  sandboxReady={sandboxReady}
+                  reloadKey={previewReloadKey}
+                  onReload={() => setPreviewReloadKey((k) => k + 1)}
+                />
+              )}
+              {(rightMode === 'split' || rightMode === 'ai') && (
+                <AiChatPanel
+                  sandboxId={sandboxId}
+                  sandboxReady={sandboxReady}
+                  onWorkspaceUpdated={() => refreshWorkspace(sandboxId)}
+                />
+              )}
+            </div>
+          </section>
+        )}
+      </main>
+
+      {toast && <div className="toast-banner">{toast}</div>}
+    </div>
+  );
+}
