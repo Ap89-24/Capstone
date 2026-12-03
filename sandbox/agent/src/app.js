@@ -66,13 +66,40 @@ app.get("/", (req, res) => {
  * @description -> Initializes a cross-platform interactive terminal using PTY, automatically selecting PowerShell or Bash based on the OS. Configures the terminal environment, streams real-time output through Socket.IO, and monitors process termination.
  *  */
 const shell = os.platform() === 'win32' ? 'powershell.exe' : 'bash';
+const MAX_HISTORY_CHARS = 8192;
 let ptyProcess = null;
+let terminalHistory = "";
 
 const getPtyCwd = () => (fs.existsSync(WORKING_DIR) ? WORKING_DIR : process.cwd());
 
+const appendTerminalHistory = (chunk) => {
+    terminalHistory += chunk;
+    if (terminalHistory.length > MAX_HISTORY_CHARS) {
+        terminalHistory = terminalHistory.slice(-MAX_HISTORY_CHARS);
+    }
+};
+
+const extractTerminalInput = (payload) => {
+    if (typeof payload === "string") {
+        return payload;
+    }
+    if (payload && typeof payload === "object") {
+        if (typeof payload.command === "string") {
+            return /[\r\n]$/.test(payload.command) ? payload.command : `${payload.command}\r`;
+        }
+        if (typeof payload.data === "string") {
+            return payload.data;
+        }
+        if (typeof payload.input === "string") {
+            return payload.input;
+        }
+    }
+    return null;
+};
+
 const ensurePty = () => {
     if (ptyProcess) {
-        return ptyProcess;
+        return { proc: ptyProcess, created: false };
     }
 
     const proc = pty.spawn(shell, [], {
@@ -84,6 +111,7 @@ const ensurePty = () => {
     });
 
     proc.onData((data) => {
+        appendTerminalHistory(data);
         io.emit('terminal-output', data);
     });
 
@@ -91,11 +119,12 @@ const ensurePty = () => {
         console.log(`PTY process exited with code ${exitCode} and signal ${signal}`);
         if (ptyProcess === proc) {
             ptyProcess = null;
+            terminalHistory = "";
         }
     });
 
     ptyProcess = proc;
-    return ptyProcess;
+    return { proc: ptyProcess, created: true };
 };
 
 /**
@@ -105,20 +134,38 @@ io.on("connection", (socket) => {
     console.log("Client connected: ", socket.id);
 
     try {
-        ensurePty();
+        const { created } = ensurePty();
+        if (!created && terminalHistory) {
+            socket.emit("terminal-output", terminalHistory);
+        }
     } catch (error) {
         console.error("Failed to initialize PTY:", error);
         socket.emit("terminal-output", `\r\nTerminal unavailable: ${error.message}\r\n`);
     }
 
-    socket.on("terminal-input", (data) => {
+    socket.on("terminal-input", (payload) => {
         try {
-            if (typeof data === "string") {
-                ensurePty().write(data);
+            const input = extractTerminalInput(payload);
+            if (input === null) {
+                socket.emit("terminal-output", '\r\nInvalid terminal-input payload. Send a string or {"command": "..."}\r\n');
+                return;
+            }
+            if (input.length > 0) {
+                ensurePty().proc.write(input);
             }
         } catch (error) {
             console.error("PTY write error:", error);
             socket.emit("terminal-output", `\r\nTerminal error: ${error.message}\r\n`);
+        }
+    });
+
+    socket.on("terminal-resize", ({ cols, rows } = {}) => {
+        try {
+            if (ptyProcess && Number.isInteger(cols) && Number.isInteger(rows) && cols > 0 && rows > 0) {
+                ptyProcess.resize(cols, rows);
+            }
+        } catch (error) {
+            console.error("PTY resize error:", error);
         }
     });
 
