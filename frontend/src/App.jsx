@@ -68,7 +68,6 @@ export default function App() {
           const fresh = await readSandboxFiles(targetId, tabsToReload);
           setFileContents((prev) => ({ ...prev, ...fresh }));
         }
-        setPreviewReloadKey((k) => k + 1);
       } catch (err) {
         showToast(err.message);
       } finally {
@@ -183,7 +182,6 @@ export default function App() {
           { file: filePath, content: fileContents[filePath] ?? '' },
         ]);
         setDirtyFiles((prev) => ({ ...prev, [filePath]: false }));
-        setPreviewReloadKey((k) => k + 1);
         showToast(`Saved ${filePath}`);
       } catch (err) {
         showToast(`Save failed: ${err.message}`);
