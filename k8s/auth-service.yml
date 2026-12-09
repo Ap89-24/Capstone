@@ -1,0 +1,17 @@
+# https://kubernetes.io/docs/concepts/services-networking/service/
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth-service
+  labels:
+    app: auth
+  namespace: default
+spec:
+  selector:
+    app: auth
+  type: ClusterIP
+  ports:
+  - name: auth-http
+    protocol: TCP
+    port: 80
+    targetPort: 3000
