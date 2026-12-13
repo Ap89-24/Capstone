@@ -48,27 +48,32 @@ spec:
           successThreshold: 1
           failureThreshold: 3
           periodSeconds: 10
+
         env:
         - name: MONGO_URI
           valueFrom:
             secretKeyRef:
               name: database-secrets
               key: AUTH
+
         - name: GOOGLE_CLIENT_ID
           valueFrom:
             secretKeyRef:
               name: google-secrets
               key: GOOGLE_CLIENT_ID
+
         - name: GOOGLE_CLIENT_SECRET
           valueFrom:
             secretKeyRef:
               name: google-secrets
               key: GOOGLE_CLIENT_SECRET  
+
         - name: JWT_SECRET
           valueFrom:
             secretKeyRef:
               name: jwt-secrets
-              key: JWT_SECRET             
+              key: JWT_SECRET 
+                          
         ports:
         - containerPort:  3000
           name:  auth-http

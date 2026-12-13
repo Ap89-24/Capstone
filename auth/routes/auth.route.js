@@ -11,7 +11,10 @@ const authRouter = Router();
  * Redirects the user to Google's authentication page.
  */
 
-authRouter.get("/google", passport.authenticate("google", { scope: ["profile", "email"] }));
+authRouter.get("/google", passport.authenticate("google", {
+    session: false,
+    scope: ["profile", "email"]
+}));
 
 /**
  * @description : Handles Google OAuth callback after successful authentication.
@@ -22,7 +25,10 @@ authRouter.get("/google", passport.authenticate("google", { scope: ["profile", "
  * Redirects to the login page if authentication or user creation fails.
  */
 
-authRouter.get("/google/callback", passport.authenticate("google", { failureRedirect: "/login" }), async (req, res) => {
+authRouter.get("/google/callback", passport.authenticate("google", {
+    session: false,
+    failureRedirect: "/"
+}), async (req, res) => {
     
     try {
         const { id, displayName, emails, photos } = req.user;
@@ -46,7 +52,7 @@ authRouter.get("/google/callback", passport.authenticate("google", { failureRedi
         res.redirect("/");
     } catch (error) {
         console.error("Error during google authentication", error);
-        res.redirect("/login");
+        res.redirect("/");
     }
 });
 
