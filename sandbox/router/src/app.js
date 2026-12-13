@@ -1,6 +1,7 @@
 import express from "express";
 import { createProxyMiddleware } from "http-proxy-middleware";
 import morgan from "morgan";
+import { refreshTTL } from "./config/redis.js";
 
 const app = express();
 
@@ -14,7 +15,7 @@ app.get("/api/status/readyz", (req, res) => {
     res.status(200).json({ status: "ready" });
 });
 
-const resolveTargetForHost = (rawHost) => {
+const resolveTargetForHost = async (rawHost) => {
     if (!rawHost || typeof rawHost !== "string") {
         return null;
     }
@@ -25,6 +26,7 @@ const resolveTargetForHost = (rawHost) => {
         return null;
     }
 
+    await refreshTTL(sandboxId);
     if (routeType === "agent") {
         return `http://sandbox-service-${sandboxId}:3000`;
     }

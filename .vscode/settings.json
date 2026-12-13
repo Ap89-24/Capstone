@@ -3,6 +3,8 @@
         "Buildkit",
         "genai",
         "healthz",
+        "keyevent",
+        "keyspace",
         "langchain",
         "localtime",
         "mistralai",
