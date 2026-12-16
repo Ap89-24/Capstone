@@ -1,2 +1,6 @@
 
 *.tar
+
+# Kubernetes secrets
+k8s/secret.yml
+k8s/secrets/
