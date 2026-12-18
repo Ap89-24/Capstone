@@ -74,6 +74,19 @@ spec:
               name: jwt-secrets
               key: JWT_SECRET 
                           
+
+        - name: RABBITMQ_URL
+          valueFrom:
+            secretKeyRef:
+              name: database-secrets
+              key: RABBITMQ_URL
+
+        - name: RABBITMQ_PORT
+          valueFrom:
+            secretKeyRef:
+              name: database-secrets
+              key: RABBITMQ_PORT    
+
         ports:
         - containerPort:  3000
           name:  auth-http

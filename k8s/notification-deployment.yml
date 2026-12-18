@@ -1,0 +1,82 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name:  notification-deployment
+  namespace: default
+  labels:
+    app:  notification-deployment
+spec:
+  selector:
+    matchLabels:
+      app: notification
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app:  notification
+    spec:
+      # initContainers:
+        # Init containers are exactly like regular containers, except:
+          # - Init containers always run to completion.
+          # - Each init container must complete successfully before the next one starts.
+      containers:
+      - name:  notification-server
+        imagePullPolicy: IfNotPresent
+        image:  notification
+        resources:
+          requests:
+            cpu: 150m
+            memory: 100Mi
+          limits:
+            cpu: 300m
+            memory: 200Mi
+        livenessProbe:
+          tcpSocket:
+            port: 3000
+          initialDelaySeconds: 5
+          timeoutSeconds: 5
+          successThreshold: 1
+          failureThreshold: 3
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /_status/healthz
+            port: 3000
+          initialDelaySeconds: 5
+          timeoutSeconds: 2
+          successThreshold: 1
+          failureThreshold: 3
+          periodSeconds: 10
+        env:
+        - name: EMAIL_USER
+          valueFrom:
+            secretKeyRef:
+              name: google-secrets
+              key: EMAIL_USER
+
+        - name: GOOGLE_CLIENT_ID
+          valueFrom:
+            secretKeyRef:
+              name: google-secrets
+              key: GOOGLE_CLIENT_ID   
+
+        - name: GOOGLE_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: google-secrets
+              key: GOOGLE_CLIENT_SECRET
+
+        - name: GOOGLE_REFRESH_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: google-secrets
+              key: GOOGLE_REFRESH_TOKEN  
+
+        - name: RABBITMQ_URL
+          valueFrom:
+            secretKeyRef:
+              name: database-secrets
+              key: RABBITMQ_URL                    
+        ports:
+        - containerPort:  3000
+          name:  notify-port

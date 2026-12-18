@@ -1,3 +1,5 @@
 node_modules
 .env
 dist
+k8s/secret.yml
+k8s/secrets/

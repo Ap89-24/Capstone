@@ -1,0 +1,10 @@
+node_modules
+npm-debug.log*
+.git
+.env
+.env.*
+coverage
+dist
+k8s
+k8s/secret.yml
+k8s/secrets/
