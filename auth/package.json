@@ -5,6 +5,7 @@
   "main": "index.js",
   "type": "module",
   "dependencies": {
+    "amqplib": "^2.4.4",
     "base64url": "^3.0.1",
     "basic-auth": "^2.0.1",
     "buffer-equal-constant-time": "^1.0.1",
@@ -84,6 +85,6 @@
   "author": "",
   "license": "ISC",
   "devDependencies": {
-    "nodemon": "^3.1.14"
+    "nodemon": "^3.1.11"
   }
 }

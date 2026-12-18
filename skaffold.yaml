@@ -22,6 +22,14 @@ build:
           - 'src/**'
             
 
+    - image:  notification
+      context: notification
+      docker:
+        dockerfile: dockerfile
+      sync:
+        infer:
+          - 'src/**'
+
     - image:  auth
       context: auth
       docker:
@@ -64,3 +72,5 @@ manifests:
     - k8s/router-service.yml
     - k8s/rbac.yml
     - k8s/secret.yml
+    - k8s/notification-deployment.yml
+    - k8s/notification-service.yml
