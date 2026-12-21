@@ -25,8 +25,16 @@ subscriber.on("message", async (channel, key) => {
     console.log(`Sandbox ID ${key} has expired.`);
 
     const sandboxId = key.split(":")[1]; // Extract the sandbox ID from the key
-    await deletePod(sandboxId); // Delete the corresponding pod
-    await deleteService(sandboxId); // Delete the corresponding service
+    if (!sandboxId) return;
+
+    try {
+        await Promise.allSettled([
+            deletePod(sandboxId), // Delete the corresponding pod
+            deleteService(sandboxId), // Delete the corresponding service
+        ]);
+    } catch (error) {
+        console.error(`Failed to clean up expired sandbox ${sandboxId}:`, error);
+    }
 });
 
 
