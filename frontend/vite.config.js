@@ -3,6 +3,8 @@ import httpProxy from 'http-proxy';
 import { defineConfig } from 'vite';
 
 const INGRESS_TARGET = process.env.VITE_INGRESS_URL || 'http://127.0.0.1:80';
+const API_TARGET = process.env.VITE_API_URL || INGRESS_TARGET;
+
 
 /**
  * Proxies /sandbox-agent/<sandboxId>/... (HTTP and WebSocket) to the Kubernetes
@@ -69,9 +71,12 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     port: 5173,
+    hmr: {
+      clientPort: 5173
+    },
     proxy: {
       '/api': {
-        target: INGRESS_TARGET,
+        target: API_TARGET,
         changeOrigin: true,
       },
     },

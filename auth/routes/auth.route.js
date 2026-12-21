@@ -35,13 +35,6 @@ authRouter.get("/google/callback", passport.authenticate("google", {
         const { id, displayName, emails, photos } = req.user;
         let user = await User.findOne({ googleId: id });
 
-        await sendAuthNotification({
-            userId: user._id,
-            action: "google_login",
-            timestamp: new Date(),
-            email: emails[0].value,
-        });
-
         if (!user) {
             user = new User({
                 googleId: id,
@@ -52,12 +45,19 @@ authRouter.get("/google/callback", passport.authenticate("google", {
             await user.save();
         }
 
+        await sendAuthNotification({
+            userId: user._id,
+            action: "google_login",
+            timestamp: new Date(),
+            email: emails[0].value,
+        });
+
         // Generate jwt token...
         const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: "1h" });
         
         //Set token in cookies...
         res.cookie("token", token, { httpOnly: true });
-        res.redirect("/");
+        res.redirect("http://localhost:5173");
     } catch (error) {
         console.error("Error during google authentication", error);
         res.redirect("/");
