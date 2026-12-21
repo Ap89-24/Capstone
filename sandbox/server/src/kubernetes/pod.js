@@ -6,6 +6,7 @@ export const createPod = async (sandboxId) => {
         metadata: {
             name: `sandbox-pod-${sandboxId}`,
             labels: {
+                app: 'sandbox',
                 sandboxId: sandboxId
             }
         },
@@ -91,8 +92,7 @@ export const createPod = async (sandboxId) => {
 export const deletePod = async (sandboxId) => {
     const response = await k8sCoreV1Api.deleteNamespacedPod({
         namespace: "default",
-        name: `sandbox-pod-${sandboxId}`
-    }, {
+        name: `sandbox-pod-${sandboxId}`,
         gracePeriodSeconds: 0,
     });
 
