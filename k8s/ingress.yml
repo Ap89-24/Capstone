@@ -37,6 +37,20 @@ spec:
              name: sandbox-service
              port:
                number: 80
+        - path: "/api/project"
+          pathType: Prefix
+          backend:
+           service:
+             name: sandbox-service
+             port:
+               number: 80
+        - path: "/api/projects"
+          pathType: Prefix
+          backend:
+           service:
+             name: sandbox-service
+             port:
+               number: 80
 
   - http:
        paths:
