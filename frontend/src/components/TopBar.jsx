@@ -6,6 +6,7 @@ import {
   Eye,
   FolderTree,
   Loader2,
+  LogIn,
   Plus,
   Sparkles,
   Terminal as TerminalIcon,
@@ -15,6 +16,7 @@ export function TopBar({
   sandboxId,
   sandboxStatus,
   isCreating,
+  authRequired,
   onStartSandbox,
   onAttachSandbox,
   panels,
@@ -88,6 +90,13 @@ export function TopBar({
             Connect
           </button>
         </form>
+
+        {authRequired && (
+          <a href="/api/auth/google" className="btn">
+            <LogIn size={14} />
+            <span>Sign in</span>
+          </a>
+        )}
 
         <button
           type="button"

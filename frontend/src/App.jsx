@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Columns2, Eye, Sparkles } from 'lucide-react';
 import {
+  createProject,
   createSandboxFiles,
+  fetchProjects,
   getPreviewUrl,
   listSandboxFiles,
   readSandboxFiles,
@@ -25,6 +27,8 @@ export default function App() {
   });
   const [sandboxStatus, setSandboxStatus] = useState('idle');
   const [isCreating, setIsCreating] = useState(false);
+  const [activeProjectId, setActiveProjectId] = useState('');
+  const [authRequired, setAuthRequired] = useState(false);
 
   const [files, setFiles] = useState([]);
   const [loadingFiles, setLoadingFiles] = useState(false);
@@ -131,6 +135,7 @@ export default function App() {
       })
       .catch((err) => {
         if (err.name !== 'AbortError') {
+          localStorage.removeItem(STORAGE_KEY);
           setSandboxStatus('error');
           showToast(err.message);
         }
@@ -139,15 +144,44 @@ export default function App() {
     return () => controller.abort();
   }, [sandboxId, showToast]);
 
+  useEffect(() => {
+    fetchProjects()
+      .then((projects) => {
+        setAuthRequired(false);
+        if (projects.length > 0) {
+          setActiveProjectId(projects[0]._id);
+        }
+      })
+      .catch((err) => {
+        if (err.status === 401) {
+          setAuthRequired(true);
+        }
+      });
+  }, []);
+
   const handleStartSandbox = async () => {
     setIsCreating(true);
     try {
-      const data = await startSandbox();
+      let projectId = activeProjectId;
+      if (!projectId) {
+        const project = await createProject('Untitled Project');
+        projectId = project?._id || '';
+        if (projectId) {
+          setActiveProjectId(projectId);
+        }
+      }
+      const data = await startSandbox(projectId);
+      setAuthRequired(false);
       setSandboxId(data.sandboxId);
       showToast(`Sandbox ${data.sandboxId.slice(0, 8)} created`);
       return data.sandboxId;
     } catch (err) {
-      showToast(err.message);
+      if (err.status === 401) {
+        setAuthRequired(true);
+        showToast('Please sign in first before starting a sandbox');
+      } else {
+        showToast(err.message);
+      }
       return '';
     } finally {
       setIsCreating(false);
@@ -220,6 +254,7 @@ export default function App() {
         sandboxId={sandboxId}
         sandboxStatus={sandboxStatus}
         isCreating={isCreating}
+        authRequired={authRequired}
         onStartSandbox={handleStartSandbox}
         onAttachSandbox={handleAttachSandbox}
         panels={panels}

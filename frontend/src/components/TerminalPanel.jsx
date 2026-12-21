@@ -11,11 +11,14 @@ export function TerminalPanel({ sandboxId, sandboxReady }) {
   const socketRef = useRef(null);
   const [connState, setConnState] = useState('disconnected');
   const [reconnectTick, setReconnectTick] = useState(0);
+  const [termReady, setTermReady] = useState(false);
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
+    let disposed = false;
+    let observer = null;
     const term = new Terminal({
       cursorBlink: true,
       fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace",
@@ -31,11 +34,9 @@ export function TerminalPanel({ sandboxId, sandboxReady }) {
 
     const fitAddon = new FitAddon();
     term.loadAddon(fitAddon);
-    term.open(container);
-    fitAddon.fit();
-    termRef.current = term;
 
-    const observer = new ResizeObserver(() => {
+    const safeFit = () => {
+      if (disposed || !container.clientWidth || !container.clientHeight) return;
       try {
         fitAddon.fit();
         if (socketRef.current?.connected) {
@@ -47,19 +48,34 @@ export function TerminalPanel({ sandboxId, sandboxReady }) {
       } catch {
         // Ignore transient resize errors while unmounting
       }
+    };
+
+    const rafId = requestAnimationFrame(() => {
+      if (disposed) return;
+      term.open(container);
+      termRef.current = term;
+      setTermReady(true);
+      safeFit();
+
+      observer = new ResizeObserver(safeFit);
+      observer.observe(container);
     });
-    observer.observe(container);
 
     return () => {
-      observer.disconnect();
+      disposed = true;
+      cancelAnimationFrame(rafId);
+      observer?.disconnect();
+      setTermReady(false);
+      if (termRef.current === term) {
+        termRef.current = null;
+      }
       term.dispose();
-      termRef.current = null;
     };
   }, []);
 
   useEffect(() => {
     const term = termRef.current;
-    if (!term) return;
+    if (!term || !termReady) return;
 
     if (!sandboxId || !sandboxReady) {
       setConnState('disconnected');
@@ -104,7 +120,7 @@ export function TerminalPanel({ sandboxId, sandboxReady }) {
         socketRef.current = null;
       }
     };
-  }, [sandboxId, sandboxReady, reconnectTick]);
+  }, [sandboxId, sandboxReady, reconnectTick, termReady]);
 
   const handleClear = () => {
     termRef.current?.clear();

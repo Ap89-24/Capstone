@@ -5,13 +5,37 @@ const agentBase = (sandboxId) => `/sandbox-agent/${encodeURIComponent(sandboxId)
 async function parseJsonResponse(res, fallbackMessage) {
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    throw new Error(data?.error || data?.message || `${fallbackMessage} (${res.status})`);
+    const err = new Error(data?.error || data?.message || `${fallbackMessage} (${res.status})`);
+    err.status = res.status;
+    throw err;
   }
   return data;
 }
 
-export async function startSandbox() {
-  const res = await fetch('/api/sandbox/start', { method: 'POST' });
+export async function fetchProjects() {
+  const res = await fetch('/api/projects', { credentials: 'include' });
+  const data = await parseJsonResponse(res, 'Failed to fetch projects');
+  return Array.isArray(data?.project) ? data.project : [];
+}
+
+export async function createProject(title = 'Untitled Project') {
+  const res = await fetch('/api/project', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title }),
+  });
+  const data = await parseJsonResponse(res, 'Failed to create project');
+  return data?.project;
+}
+
+export async function startSandbox(projectId) {
+  const res = await fetch('/api/sandbox/start', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ projectId }),
+  });
   return parseJsonResponse(res, 'Failed to start sandbox');
 }
 
