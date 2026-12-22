@@ -1,6 +1,7 @@
 {
     "cSpell.words": [
         "Buildkit",
+        "forgeide",
         "genai",
         "healthz",
         "keyevent",
@@ -12,6 +13,7 @@
         "myjob",
         "readyz",
         "tini",
+        "YJDSE",
         "zoneinfo"
     ]
 }

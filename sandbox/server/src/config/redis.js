@@ -9,7 +9,7 @@ const subscriber = new Redis(process.env.REDIS_URL);
 export const createSandboxId = async (sandboxId) => { 
     await redis.set(`sandbox:${sandboxId}`, JSON.stringify({
         status: "active",
-    }), "EX", 120); // Set expiration time to 120 seconds
+    }), "EX", 60 * 20); // Set expiration time to 20 minutes
 };
 
 

@@ -38,7 +38,7 @@ const resolveWorkspacePath = (filePath) => {
 };
 
 const app = express();
-const httpServer = http.createServer(app);
+
 
 app.use(morgan("dev"));
 
@@ -331,5 +331,5 @@ app.post("/create-files", async (req, res) => {
 });
 
 
-export { httpServer };
-export default httpServer;
+
+export default app;
