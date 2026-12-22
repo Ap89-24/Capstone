@@ -12,5 +12,5 @@ redis.on("error", (err) => {
 
 
 export const refreshTTL = async (sandboxId) => {
-    await redis.expire(`sandbox:${sandboxId}`, 120); // Refresh expiration time to 120 seconds
+    await redis.expire(`sandbox:${sandboxId}`, 60 * 20); // Refresh expiration time to 20 minutes
 };
