@@ -4,6 +4,7 @@ import {
   Code2,
   Copy,
   Eye,
+  FolderGit2,
   FolderTree,
   Loader2,
   LogIn,
@@ -17,6 +18,10 @@ export function TopBar({
   sandboxStatus,
   isCreating,
   authRequired,
+  view,
+  projectsCount,
+  activeProjectTitle,
+  onToggleProjects,
   onStartSandbox,
   onAttachSandbox,
   panels,
@@ -90,6 +95,20 @@ export function TopBar({
             Connect
           </button>
         </form>
+
+        <button
+          type="button"
+          className={`btn ${view === 'projects' ? 'btn-primary' : ''}`}
+          onClick={onToggleProjects}
+          title="View all projects (/projects)"
+        >
+          <FolderGit2 size={14} />
+          <span>
+            {activeProjectTitle
+              ? activeProjectTitle
+              : `Projects${projectsCount > 0 ? ` (${projectsCount})` : ''}`}
+          </span>
+        </button>
 
         {authRequired && (
           <a href="/api/auth/google" className="btn">

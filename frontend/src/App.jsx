@@ -17,6 +17,7 @@ import { CodeEditor } from './components/CodeEditor.jsx';
 import { TerminalPanel } from './components/TerminalPanel.jsx';
 import { PreviewPane } from './components/PreviewPane.jsx';
 import { AiChatPanel } from './components/AiChatPanel.jsx';
+import { ProjectsView } from './components/ProjectsView.jsx';
 
 const STORAGE_KEY = 'frontendforge_sandbox_id';
 
@@ -27,6 +28,12 @@ export default function App() {
   });
   const [sandboxStatus, setSandboxStatus] = useState('idle');
   const [isCreating, setIsCreating] = useState(false);
+  const [view, setView] = useState(() =>
+    window.location.pathname === '/projects' ? 'projects' : 'ide'
+  );
+  const [projects, setProjects] = useState([]);
+  const [loadingProjects, setLoadingProjects] = useState(false);
+  const [launchingProjectId, setLaunchingProjectId] = useState('');
   const [activeProjectId, setActiveProjectId] = useState('');
   const [authRequired, setAuthRequired] = useState(false);
 
@@ -144,20 +151,85 @@ export default function App() {
     return () => controller.abort();
   }, [sandboxId, showToast]);
 
-  useEffect(() => {
-    fetchProjects()
-      .then((projects) => {
-        setAuthRequired(false);
-        if (projects.length > 0) {
-          setActiveProjectId(projects[0]._id);
-        }
-      })
-      .catch((err) => {
-        if (err.status === 401) {
-          setAuthRequired(true);
-        }
-      });
+  const navigateView = useCallback((nextView) => {
+    setView(nextView);
+    const targetPath = nextView === 'projects' ? '/projects' : '/';
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({}, '', targetPath);
+    }
   }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setView(window.location.pathname === '/projects' ? 'projects' : 'ide');
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const loadProjects = useCallback(async () => {
+    setLoadingProjects(true);
+    try {
+      const list = await fetchProjects();
+      setAuthRequired(false);
+      setProjects(list);
+      setActiveProjectId((prev) => prev || list[0]?._id || '');
+    } catch (err) {
+      if (err.status === 401) {
+        setAuthRequired(true);
+        setProjects([]);
+      } else {
+        showToast(err.message);
+      }
+    } finally {
+      setLoadingProjects(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    loadProjects();
+  }, [loadProjects]);
+
+  const handleCreateProject = async (title) => {
+    try {
+      const created = await createProject(title);
+      if (created?._id) {
+        setProjects((prev) => [created, ...prev]);
+        setActiveProjectId(created._id);
+        showToast(`Created project "${created.title}"`);
+      }
+      return created;
+    } catch (err) {
+      if (err.status === 401) {
+        setAuthRequired(true);
+        showToast('Please sign in first');
+      } else {
+        showToast(err.message);
+      }
+      return null;
+    }
+  };
+
+  const handleOpenProject = async (projectId) => {
+    setLaunchingProjectId(projectId);
+    setActiveProjectId(projectId);
+    try {
+      const data = await startSandbox(projectId);
+      setAuthRequired(false);
+      setSandboxId(data.sandboxId);
+      navigateView('ide');
+      showToast(`Sandbox ${data.sandboxId.slice(0, 8)} created`);
+    } catch (err) {
+      if (err.status === 401) {
+        setAuthRequired(true);
+        showToast('Please sign in first before starting a sandbox');
+      } else {
+        showToast(err.message);
+      }
+    } finally {
+      setLaunchingProjectId('');
+    }
+  };
 
   const handleStartSandbox = async () => {
     setIsCreating(true);
@@ -167,12 +239,14 @@ export default function App() {
         const project = await createProject('Untitled Project');
         projectId = project?._id || '';
         if (projectId) {
+          setProjects((prev) => [project, ...prev]);
           setActiveProjectId(projectId);
         }
       }
       const data = await startSandbox(projectId);
       setAuthRequired(false);
       setSandboxId(data.sandboxId);
+      navigateView('ide');
       showToast(`Sandbox ${data.sandboxId.slice(0, 8)} created`);
       return data.sandboxId;
     } catch (err) {
@@ -247,6 +321,7 @@ export default function App() {
 
   const sandboxReady = sandboxStatus === 'ready';
   const previewUrl = getPreviewUrl(sandboxId);
+  const activeProject = projects.find((p) => p._id === activeProjectId);
 
   return (
     <div className="ide-shell">
@@ -255,13 +330,34 @@ export default function App() {
         sandboxStatus={sandboxStatus}
         isCreating={isCreating}
         authRequired={authRequired}
+        view={view}
+        projectsCount={projects.length}
+        activeProjectTitle={activeProject?.title}
+        onToggleProjects={() => navigateView(view === 'projects' ? 'ide' : 'projects')}
         onStartSandbox={handleStartSandbox}
-        onAttachSandbox={handleAttachSandbox}
+        onAttachSandbox={(id) => {
+          handleAttachSandbox(id);
+          navigateView('ide');
+        }}
         panels={panels}
         onTogglePanel={handleTogglePanel}
       />
 
-      <main className="ide-workspace">
+      {view === 'projects' ? (
+        <ProjectsView
+          projects={projects}
+          loading={loadingProjects}
+          authRequired={authRequired}
+          activeProjectId={activeProjectId}
+          launchingProjectId={launchingProjectId}
+          hasActiveSandbox={Boolean(sandboxId)}
+          onRefresh={loadProjects}
+          onCreateProject={handleCreateProject}
+          onOpenProject={handleOpenProject}
+          onBackToIde={() => navigateView('ide')}
+        />
+      ) : (
+        <main className="ide-workspace">
         {panels.explorer && (
           <FileExplorer
             files={files}
@@ -342,7 +438,8 @@ export default function App() {
             </div>
           </section>
         )}
-      </main>
+        </main>
+      )}
 
       {toast && <div className="toast-banner">{toast}</div>}
     </div>
