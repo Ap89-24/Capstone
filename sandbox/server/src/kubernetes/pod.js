@@ -6,7 +6,7 @@ export const createPod = async (sandboxId, projectId) => {
         metadata: {
             name: `sandbox-pod-${sandboxId}`,
             labels: {
-                // app: 'sandbox',
+                app: 'sandbox-env',
                 sandboxId: sandboxId
             }
         },
@@ -81,7 +81,6 @@ export const createPod = async (sandboxId, projectId) => {
                     image: "sync-agent",
                     imagePullPolicy: "IfNotPresent",
                     name: "sync-agent-container",
-                    ports: [{ containerPort: 3000, name: 'http' }],
                     resources: {
                         limits: {
                             cpu: "500m",
@@ -101,7 +100,7 @@ export const createPod = async (sandboxId, projectId) => {
                     env: [
                         {
                             name: "PROJECT_ID",
-                            value: projectId
+                            value: String(projectId)
                         },
                         {
                             name: "AWS_ACCESS_KEY_ID",

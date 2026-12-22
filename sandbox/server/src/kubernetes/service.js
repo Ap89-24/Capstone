@@ -6,13 +6,13 @@ export const createService = async (sandboxId) => {
         metadata: {
             name: `sandbox-service-${sandboxId}`,
             labels: {
-                app: "sandbox",
+                app: "sandbox-env",
                 sandboxId: sandboxId,
             },
         },
         spec: {
             selector: {
-                app: "sandbox",
+                app: "sandbox-env",
                 sandboxId: sandboxId
             },
             ports: [
